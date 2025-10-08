@@ -1,0 +1,95 @@
+# ==========================
+# Python
+# ==========================
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+*.egg-info/
+*.egg
+*.log
+.env
+venv/
+env/
+.venv/
+ENV/
+venv.bak/
+
+# ==========================
+# Streamlit
+# ==========================
+.streamlit/secrets.toml
+.streamlit/config.toml
+.streamlit/credentials.toml
+
+# ==========================
+# Jupyter / IPython
+# ==========================
+.ipynb_checkpoints
+*.ipynb
+
+# ==========================
+# OS / IDE Files
+# ==========================
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# ==========================
+# Data & Cache
+# ==========================
+data/
+datasets/
+cache/
+*.csv
+*.xlsx
+*.pkl
+*.h5
+*.db
+*.sqlite3
+
+# ==========================
+# Logs / Temporary Files
+# ==========================
+*.tmp
+*.bak
+*.log
+logs/
+tmp/
+__temp__/
+*.old
+
+# ==========================
+# Build / Distribution
+# ==========================
+build/
+dist/
+*.spec
+
+# ==========================
+# AI / Model Outputs
+# ==========================
+*.model
+*.joblib
+*.json
+*.sav
+
+# ==========================
+# API Keys / Credentials
+# ==========================
+config.json
+apikeys.json
+.env.local
+.env.prod
+.env.dev
+
+# ==========================
+# Misc
+# ==========================
+*.zip
+*.tar.gz
+*.rar
