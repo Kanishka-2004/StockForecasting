@@ -102,6 +102,3 @@ Kanishka
 Student Developer | AI & Data Enthusiast
 📧 kanishkasnow22@gmail.com
 
-Kanishka
-Student Developer | AI & Data Enthusiast
-📧 kanishka2004@example.com
