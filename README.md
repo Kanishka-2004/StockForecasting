@@ -18,10 +18,15 @@ Provides easy-to-understand charts and metrics in a user-friendly dashboard.
 ⚙️ Features
 
 ✅ Real-time stock data fetching (via Yahoo Finance & Finnhub APIs)
+
 ✅ Predictive modeling using Linear Regression, Random Forest, and Decision Tree
+
 ✅ RSI and Moving Average (MA20 & MA50) analysis
+
 ✅ Interactive dashboard with price forecasts and metrics
+
 ✅ AI chatbot integration for financial Q&A (Gemini API)
+
 ✅ Support for global and Indian market tickers (NSE, NASDAQ, etc.)
 
 🧠 Tech Stack
@@ -48,23 +53,31 @@ Version Control	Git & GitHub
 🚀 How to Run the Project
 
 Clone the repository
-git clone https://github.com/Kanishka-2004/StockForecasting.git
 
+git clone https://github.com/Kanishka-2004/StockForecasting.git
 cd StockForecasting
 
+
 Install the required dependencies
+
 pip install -r requirements.txt
 
+
 Run the Streamlit app
+
 streamlit run Home.py
 
+
 Open in browser
+
 http://localhost:8501
 
 📊 Example Queries
 
 “Predict the next 30 days of MSFT stock.”
+
 “Compare TATA Power and Microsoft performance.”
+
 “Explain RSI and price movement for Reliance.”
 
 The AI assistant fetches live data, interprets it, and generates clear explanations with technical indicators.
@@ -85,7 +98,10 @@ Integrated AI APIs (Gemini) for natural language interaction.
 Deployed a fully functional Streamlit web app with dynamic charts.
 
 🧑‍💻 Author
-
 Kanishka
 Student Developer | AI & Data Enthusiast
 📧 kanishkasnow22@gmail.com
+
+Kanishka
+Student Developer | AI & Data Enthusiast
+📧 kanishka2004@example.com
