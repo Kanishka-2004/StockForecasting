@@ -250,53 +250,42 @@ def generate_realistic_predictions(models, stock_data, forecast_days=30):
         st.error(f"Prediction error: {e}")
         return None, None
 
-# ==================== CURRENCY DETECTION ====================
-
-def _currency_for_symbol(symbol: str):
-    """Infer currency code & symbol from ticker suffix."""
-    s = symbol.upper()
-    if s.endswith(".NS") or s.endswith(".BO"):
-        return "INR", "₹"
-    if s.endswith(".L"):
-        return "GBP", "£"
-    if s.endswith(".TO"):
-        return "CAD", "C$"
-    if s.endswith(".HK"):
-        return "HKD", "HK$"
-    if s.endswith(".T"):
-        return "JPY", "¥"
-    if s.endswith(".SS") or s.endswith(".SZ"):
-        return "CNY", "¥"
-    return "USD", "$"
-
 # ==================== AI ASSISTANT ====================
 
 def ask_ai(prompt, model_choice="gemini-2.0-flash"):
     """
-    AI Assistant — fetches live Yahoo Finance / Finnhub data automatically,
-    supports multi-stock comparison, and passes true live context to Gemini.
+    AI Assistant — fetches real-time data for any stock using Yahoo Finance (with Finnhub fallback),
+    supports global tickers, and provides Gemini-based analysis.
     """
-    name_to_ticker = {
-        "TATA POWER": "TATAPOWER.NS", "INFOSYS": "INFY.NS", "TCS": "TCS.NS",
-        "HDFC BANK": "HDFCBANK.NS", "ICICI BANK": "ICICIBANK.NS",
-        "RELIANCE": "RELIANCE.NS", "ITC": "ITC.NS", "BAJAJ FINANCE": "BAJFINANCE.NS",
-        "HINDUNILVR": "HINDUNILVR.NS", "AXIS BANK": "AXISBANK.NS", "WIPRO": "WIPRO.NS",
-        "L&T": "LT.NS", "KOTAK BANK": "KOTAKBANK.NS",
-        "MICROSOFT": "MSFT", "APPLE": "AAPL", "AMAZON": "AMZN",
-        "TESLA": "TSLA", "GOOGLE": "GOOGL", "META": "META"
-    }
+
+    def _currency_for_symbol(symbol):
+        s = symbol.upper()
+        if s.endswith(".NS") or s.endswith(".BO"):
+            return "INR", "₹"
+        if s.endswith(".L"):
+            return "GBP", "£"
+        if s.endswith(".TO"):
+            return "CAD", "C$"
+        if s.endswith(".HK"):
+            return "HKD", "HK$"
+        if s.endswith(".T"):
+            return "JPY", "¥"
+        if s.endswith(".SS") or s.endswith(".SZ"):
+            return "CNY", "¥"
+        return "USD", "$"
 
     def get_stock_data(symbol):
-        """Fetch live stock data."""
+        """Fetch live data using Yahoo Finance or Finnhub."""
         curr_code, curr_symbol = _currency_for_symbol(symbol)
         try:
+            # ✅ Try Finnhub first
             if FINNHUB_API_KEY:
                 r = requests.get(FINNHUB_URL, params={"symbol": symbol, "token": FINNHUB_API_KEY}, timeout=10)
                 if r.status_code == 200 and "c" in r.json() and r.json()["c"] > 0:
                     d = r.json()
                     return f"{symbol}: {curr_symbol}{d['c']:.2f} {curr_code}, High {curr_symbol}{d['h']:.2f}, Low {curr_symbol}{d['l']:.2f}"
-
-            df = yf.download(symbol, period="3mo", interval="1d", progress=False)
+            # ✅ Fallback to Yahoo Finance
+            df = yf.download(symbol, period="1mo", interval="1d", progress=False)
             if not df.empty:
                 c = float(df["Close"].iloc[-1])
                 ma20 = float(df["Close"].rolling(20).mean().iloc[-1])
@@ -306,34 +295,41 @@ def ask_ai(prompt, model_choice="gemini-2.0-flash"):
                 loss = (-delta.where(delta < 0, 0)).rolling(14).mean()
                 rs = gain / loss
                 rsi = float(100 - (100 / (1 + rs.iloc[-1])))
-                print(f"✅ Data fetched for {symbol}: Price {c:.2f}, RSI {rsi:.2f}")
                 return f"{symbol}: Price {curr_symbol}{c:.2f} {curr_code}, RSI {rsi:.2f}, MA20 {curr_symbol}{ma20:.2f}, MA50 {curr_symbol}{ma50:.2f}"
         except Exception as e:
             print(f"⚠️ Error fetching {symbol}: {e}")
         return f"{symbol}: ⚠️ Data unavailable."
 
     try:
-        mentioned = [w.strip().upper() for w in re.findall(r"[A-Za-z.&\\s]{2,25}", prompt) if len(w.strip()) > 2]
+        # Extract potential names and tickers
+        words = re.findall(r"[A-Za-z0-9.&\\s]{2,25}", prompt)
         resolved = set()
-        for name in mentioned:
-            for key in name_to_ticker:
-                if key in name:
-                    resolved.add(name_to_ticker[key])
 
-        # also detect direct tickers like MSFT, AAPL
-        tickers = re.findall(r"\\b[A-Z]{2,6}(\\.NS|\\.BO)?\\b", prompt)
-        resolved.update(tickers)
+        for name in words:
+            query = name.strip().upper()
+            if not query:
+                continue
+
+            # Try direct ticker
+            df = yf.download(query, period="1mo", interval="1d", progress=False)
+            if not df.empty:
+                resolved.add(query)
+                continue
+
+            # Try NSE suffix
+            df = yf.download(query + ".NS", period="1mo", interval="1d", progress=False)
+            if not df.empty:
+                resolved.add(query + ".NS")
 
         if not resolved:
             resolved.add("AAPL")
 
         summaries = [get_stock_data(sym) for sym in resolved]
-        stock_context = "\\n".join(summaries)
-        print("📊 STOCK CONTEXT SENT TO GEMINI:\\n", stock_context)
+        stock_context = "\n".join(summaries)
 
         full_prompt = f"""
 You are a professional financial analyst.
-Use this **live market data** to provide an accurate, data-backed analysis or comparison.
+Use this real-time market data for your reasoning.
 
 ### Live Stock Data
 {stock_context}
@@ -342,6 +338,7 @@ Use this **live market data** to provide an accurate, data-backed analysis or co
 {prompt}
 """
 
+        # Gemini Integration
         if model_choice.startswith("gemini"):
             api_key = st.secrets.get("GEMINI_API_KEY") or os.getenv("GEMINI_API_KEY")
             if not api_key:
@@ -352,12 +349,13 @@ Use this **live market data** to provide an accurate, data-backed analysis or co
                 model="gemini-2.0-flash",
                 contents=full_prompt,
                 config=types.GenerateContentConfig(
-                    temperature=0.25,
-                    system_instruction="Be factual, insightful, and confident. Always use the live data provided above."
+                    temperature=0.3,
+                    system_instruction="Be factual, concise, and always use live data provided above."
                 )
             )
-            return f"💬 **AI Assistant Response**\\n\\n{response.text.strip()}"
+            return f"💬 **AI Assistant Response**\n\n{response.text.strip()}"
 
+        # Ollama (local)
         result = subprocess.run(
             ["ollama", "run", model_choice],
             input=full_prompt,
@@ -370,4 +368,4 @@ Use this **live market data** to provide an accurate, data-backed analysis or co
     except Exception as e:
         return f"⚠️ AI Assistant error: {e}"
 
-print("✅ utils.py loaded successfully — now fully live, accurate, and integrated!")
+print("✅ utils.py loaded successfully — full dynamic live stock support active!")

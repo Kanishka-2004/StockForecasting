@@ -3,7 +3,7 @@ import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 from datetime import datetime, timedelta
-from utils import apply_theme, create_ml_models, generate_realistic_predictions, ask_ai, _currency_for_symbol
+from utils import apply_theme, create_ml_models, generate_realistic_predictions, ask_ai
 
 # -------------------- PAGE CONFIG --------------------
 st.set_page_config(
@@ -11,6 +11,25 @@ st.set_page_config(
     page_icon="🔮",
     layout="wide"
 )
+
+# Currency helper (moved locally here to avoid import error)
+def _currency_for_symbol(symbol: str):
+    """Infer currency code & symbol from ticker suffix."""
+    s = symbol.upper()
+    if s.endswith(".NS") or s.endswith(".BO"):
+        return "INR", "₹"
+    if s.endswith(".L"):
+        return "GBP", "£"
+    if s.endswith(".TO"):
+        return "CAD", "C$"
+    if s.endswith(".HK"):
+        return "HKD", "HK$"
+    if s.endswith(".T"):
+        return "JPY", "¥"
+    if s.endswith(".SS") or s.endswith(".SZ"):
+        return "CNY", "¥"
+    return "USD", "$"
+
 
 def main():
     # --- Authentication Check ---
@@ -225,6 +244,7 @@ def main():
                 col3.metric("30-Day Return", "N/A")
         else:
             col3.metric("Data Points", f"{len(stock_data)} days")
+
 
 # -------------------- MAIN ENTRY --------------------
 if __name__ == "__main__":
