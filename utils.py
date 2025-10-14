@@ -93,28 +93,6 @@ def validate_registration(username: str, email: str, password: str, confirm_pass
 
 # ==================== DATA FUNCTIONS ====================
 
-def get_live_price_finnhub(symbol):
-    """Get live price from Finnhub if API key available."""
-    try:
-        if not FINNHUB_API_KEY:
-            return None
-        resp = requests.get(FINNHUB_URL, params={"symbol": symbol, "token": FINNHUB_API_KEY}, timeout=10)
-        if resp.status_code == 200:
-            data = resp.json()
-            if "c" in data and data["c"] > 0:
-                return {
-                    "current": data["c"],
-                    "change": data.get("d", 0),
-                    "change_pct": data.get("dp", 0),
-                    "high": data.get("h", data["c"]),
-                    "low": data.get("l", data["c"]),
-                    "open": data.get("o", data["c"]),
-                    "previous_close": data.get("pc", data["c"])
-                }
-    except Exception as e:
-        print("Finnhub error:", e)
-    return None
-
 def fetch_yf_data(symbol, period="1y", retries=3):
     """Fetch stock data from Yahoo Finance."""
     for attempt in range(retries):
@@ -126,7 +104,8 @@ def fetch_yf_data(symbol, period="1y", retries=3):
                 return df
         except Exception as e:
             print(f"Attempt {attempt+1} failed for {symbol}: {e}")
-        time.sleep(1)
+        if attempt < retries - 1:
+            time.sleep(0.5)
     return pd.DataFrame()
 
 def create_realistic_stock_data(symbol, period="1y", live_price=None):
@@ -250,29 +229,32 @@ def generate_realistic_predictions(models, stock_data, forecast_days=30):
         st.error(f"Prediction error: {e}")
         return None, None
 
+# ==================== CURRENCY DETECTION ====================
+
+def _currency_for_symbol(symbol):
+    """Infer currency code & symbol from ticker suffix."""
+    s = symbol.upper()
+    if s.endswith(".NS") or s.endswith(".BO"):
+        return "INR", "₹"
+    if s.endswith(".L"):
+        return "GBP", "£"
+    if s.endswith(".TO"):
+        return "CAD", "C$"
+    if s.endswith(".HK"):
+        return "HKD", "HK$"
+    if s.endswith(".T"):
+        return "JPY", "¥"
+    if s.endswith(".SS") or s.endswith(".SZ"):
+        return "CNY", "¥"
+    return "USD", "$"
+
 # ==================== AI ASSISTANT ====================
 
 def ask_ai(prompt, model_choice="gemini-2.0-flash"):
     """
     AI Assistant — fetches real-time data for any stock using Yahoo Finance (with Finnhub fallback),
-    supports global tickers, and provides Gemini-based analysis.
+    supports global tickers, and provides Gemini-based analysis in a clean, professional format.
     """
-
-    def _currency_for_symbol(symbol):
-        s = symbol.upper()
-        if s.endswith(".NS") or s.endswith(".BO"):
-            return "INR", "₹"
-        if s.endswith(".L"):
-            return "GBP", "£"
-        if s.endswith(".TO"):
-            return "CAD", "C$"
-        if s.endswith(".HK"):
-            return "HKD", "HK$"
-        if s.endswith(".T"):
-            return "JPY", "¥"
-        if s.endswith(".SS") or s.endswith(".SZ"):
-            return "CNY", "¥"
-        return "USD", "$"
 
     def get_stock_data(symbol):
         """Fetch live data using Yahoo Finance or Finnhub."""
@@ -284,6 +266,7 @@ def ask_ai(prompt, model_choice="gemini-2.0-flash"):
                 if r.status_code == 200 and "c" in r.json() and r.json()["c"] > 0:
                     d = r.json()
                     return f"{symbol}: {curr_symbol}{d['c']:.2f} {curr_code}, High {curr_symbol}{d['h']:.2f}, Low {curr_symbol}{d['l']:.2f}"
+
             # ✅ Fallback to Yahoo Finance
             df = yf.download(symbol, period="1mo", interval="1d", progress=False)
             if not df.empty:
@@ -327,18 +310,27 @@ def ask_ai(prompt, model_choice="gemini-2.0-flash"):
         summaries = [get_stock_data(sym) for sym in resolved]
         stock_context = "\n".join(summaries)
 
+        # ✅ Refined Gemini prompt for clarity + structured formatting
         full_prompt = f"""
-You are a professional financial analyst.
-Use this real-time market data for your reasoning.
+You are a **professional financial analyst**.
+Analyze the user's stock-related question using the live data provided below.
 
-### Live Stock Data
+🧠 **Guidelines for Response:**
+- Be confident, factual, and structured.
+- Use clean Markdown formatting (headings, bold values, bullet points).
+- Start with a brief **summary paragraph**.
+- Then present analysis for each stock under clear headings.
+- Finish with a concise **final comparison or recommendation**.
+- Avoid unnecessary parentheses or “slight difference” notes.
+
+### 📊 Live Market Data
 {stock_context}
 
-### User Query
+### 💬 User Query
 {prompt}
 """
 
-        # Gemini Integration
+        # ✅ Gemini Integration
         if model_choice.startswith("gemini"):
             api_key = st.secrets.get("GEMINI_API_KEY") or os.getenv("GEMINI_API_KEY")
             if not api_key:
@@ -349,13 +341,20 @@ Use this real-time market data for your reasoning.
                 model="gemini-2.0-flash",
                 contents=full_prompt,
                 config=types.GenerateContentConfig(
-                    temperature=0.3,
-                    system_instruction="Be factual, concise, and always use live data provided above."
+                    temperature=0.35,
+                    system_instruction="Respond professionally with structured Markdown formatting using the provided data."
                 )
             )
-            return f"💬 **AI Assistant Response**\n\n{response.text.strip()}"
 
-        # Ollama (local)
+            clean_text = response.text.strip()
+            clean_text = re.sub(r'\*{3,}', '**', clean_text)
+            clean_text = re.sub(r'\([^)]*slight[^)]*\)', '', clean_text, flags=re.IGNORECASE)
+            clean_text = re.sub(r'_{1,}', '', clean_text)
+            clean_text = re.sub(r'\n{3,}', '\n\n', clean_text)
+
+            return f"💬 **AI Assistant Response**\n\n{clean_text}"
+
+        # ✅ Ollama fallback
         result = subprocess.run(
             ["ollama", "run", model_choice],
             input=full_prompt,
@@ -368,4 +367,4 @@ Use this real-time market data for your reasoning.
     except Exception as e:
         return f"⚠️ AI Assistant error: {e}"
 
-print("✅ utils.py loaded successfully — full dynamic live stock support active!")
+print("✅ utils.py loaded successfully — AI, live stock data, and forecasting fully operational!")

@@ -1,6 +1,7 @@
 import streamlit as st
 import pandas as pd
-from utils import apply_theme, AVAILABLE_STOCKS, get_live_price_finnhub, create_realistic_stock_data
+import yfinance as yf
+from utils import apply_theme, AVAILABLE_STOCKS, create_realistic_stock_data, _currency_for_symbol
 
 # Page configuration
 st.set_page_config(
@@ -9,83 +10,123 @@ st.set_page_config(
     layout="wide"
 )
 
+def validate_ticker(ticker):
+    """Check if ticker is valid using yfinance."""
+    try:
+        info = yf.Ticker(ticker).info
+        return info and "shortName" in info
+    except Exception:
+        return False
+
 def main():
-    # Check if user is logged in
+    # ✅ Check if user is logged in
     if not st.session_state.get('logged_in', False):
         st.error("Please login to access this page")
         if st.button("Go to Login", key="login_redirect_btn"):
             st.switch_page("pages/Login.py")
         return
-    
-    # Apply theme
+
+    # ✅ Apply theme
     apply_theme()
-    
-    # Page header
+
+    # ✅ Page header
     st.markdown("# 📊 Stock Analysis & AI Forecasting")
-    st.markdown("**Professional stock analysis with live market prices and AI predictions**")
-    
-    # User welcome
+    st.markdown("**Analyze any stock — from Indian to Global — using AI forecasting and live data.**")
+
     if 'username' in st.session_state:
         st.markdown(f"Welcome back, **{st.session_state.username}**!")
-    
-    # Progress indicator
+
     st.markdown("---")
-    
+
     # Initialize session state
     if 'step' not in st.session_state:
         st.session_state.step = 1
-    
     if 'selected_stock' not in st.session_state:
         st.session_state.selected_stock = None
-        
-    # Step-by-step process
+
     current_step = st.session_state.get('step', 1)
-    
+
     # Step indicators
     col1, col2, col3 = st.columns(3)
     with col1:
-        status1 = "✅" if current_step > 1 else "1️⃣" if current_step == 1 else "⭕"
-        st.markdown(f"### {status1} Step 1: Select Stock")
+        st.markdown(f"### {'✅' if current_step > 1 else '1️⃣'} Step 1: Select Stock")
     with col2:
-        status2 = "✅" if current_step > 2 else "2️⃣" if current_step == 2 else "⭕"
-        st.markdown(f"### {status2} Step 2: Load Data")
+        st.markdown(f"### {'✅' if current_step > 2 else '2️⃣'} Step 2: Load Data")
     with col3:
-        status3 = "✅" if current_step > 3 else "3️⃣" if current_step == 3 else "⭕"
-        st.markdown(f"### {status3} Step 3: AI Forecast")
-    
+        st.markdown(f"### {'✅' if current_step > 3 else '3️⃣'} Step 3: AI Forecast")
+
     st.markdown("---")
-    
-    # STEP 1: Stock Selection
+
+    # ======================
+    # STEP 1: STOCK SELECTION
+    # ======================
     if current_step == 1:
-        st.markdown("## 🎯 Step 1: Choose Your Stock")
-        st.markdown("Select a stock to analyze with current market prices:")
-        
-        # Stock dropdown instead of cards
-        selected_symbol = st.selectbox(
-            "Available Stocks:",
-            options=list(AVAILABLE_STOCKS.keys()),
-            format_func=lambda x: f"{x} - {AVAILABLE_STOCKS[x]['name']}"
+        st.markdown("## 🎯 Step 1: Choose or Search for Your Stock")
+
+        option = st.radio(
+            "How would you like to select a stock?",
+            ["📋 Choose from List", "🔎 Search by Ticker or Name"],
+            horizontal=True
         )
-        
-        if st.button("➡️ Continue with Selected Stock", key="select_stock_btn"):
-            st.session_state.selected_stock = selected_symbol
-            st.session_state.step = 2
-            st.rerun()
-    
-    # STEP 2: Data Loading
+
+        selected_symbol = None
+        company_name = "Unknown"
+
+        # ✅ Choose from predefined list
+        if option == "📋 Choose from List":
+            selected_symbol = st.selectbox(
+                "Available Stocks:",
+                options=list(AVAILABLE_STOCKS.keys()),
+                format_func=lambda x: f"{x} - {AVAILABLE_STOCKS[x]['name']}"
+            )
+            company_name = AVAILABLE_STOCKS[selected_symbol]['name']
+
+            if st.button("➡️ Continue with Selected Stock", key="select_stock_list_btn"):
+                st.session_state.selected_stock = selected_symbol
+                st.session_state.selected_company = company_name
+                st.session_state.step = 2
+                st.rerun()
+
+        # ✅ Search manually by ticker
+        else:
+            user_ticker = st.text_input(
+                "Enter any valid stock ticker (e.g., NVDA, TATAPOWER.NS, BTC-USD, INFY.NS):"
+            ).upper().strip()
+
+            if st.button("✅ Validate Ticker", key="validate_btn"):
+                with st.spinner("Validating ticker..."):
+                    if validate_ticker(user_ticker):
+                        info = yf.Ticker(user_ticker).info
+                        company_name = info.get("shortName", user_ticker)
+                        st.session_state.valid_ticker = user_ticker
+                        st.session_state.valid_company = company_name
+                        st.success(f"✅ Found: {company_name}")
+                    else:
+                        st.session_state.valid_ticker = None
+                        st.session_state.valid_company = None
+                        st.error("❌ Invalid or unknown ticker symbol. Please check again.")
+
+            if st.session_state.get("valid_ticker") and st.button("➡️ Continue with Selected Stock", key="select_stock_search_btn"):
+                st.session_state.selected_stock = st.session_state.valid_ticker
+                st.session_state.selected_company = st.session_state.valid_company
+                st.session_state.step = 2
+                st.rerun()
+
+    # ======================
+    # STEP 2: DATA LOADING
+    # ======================
     elif current_step == 2:
         selected_stock = st.session_state.selected_stock
-        stock_info = AVAILABLE_STOCKS[selected_stock]
-        
+        company_name = st.session_state.get('selected_company', 'Unknown Company')
+
         st.markdown(f"## 📊 Step 2: Load Data for {selected_stock}")
-        st.markdown(f"**Company:** {stock_info['name']}")
-        
-        # Configuration
+        st.markdown(f"**Company:** {company_name}")
+
         col1, col2 = st.columns(2)
         with col1:
             time_periods = {
                 "1mo": "1 Month (30 days)",
-                "3mo": "3 Months (90 days)", 
+                "3mo": "3 Months (90 days)",
                 "6mo": "6 Months (180 days)",
                 "1y": "1 Year (365 days)"
             }
@@ -93,63 +134,56 @@ def main():
                 "Historical Period:",
                 options=list(time_periods.keys()),
                 format_func=lambda x: time_periods[x],
-                index=3,  # Default 1 year
-                key="period_selector"
+                index=3
             )
-        
+
         with col2:
-            st.info("📊 Data will include **Open, High, Low, Close, Volume** with technical indicators")
-        
-        # Load data button
-        if st.button("🚀 Load Market Data", type="primary", use_container_width=True, key="load_data_main"):
-            with st.spinner(f"Fetching professional dataset for {selected_stock}..."):
+            st.info("📊 Data includes **Open, High, Low, Close, Volume, RSI, and Moving Averages.**")
+
+        if st.button("🚀 Load Market Data", type="primary", use_container_width=True):
+            with st.spinner(f"Fetching market data for {selected_stock}..."):
                 stock_data, data_source = create_realistic_stock_data(selected_stock, selected_period)
-                
+
                 if stock_data is not None and not stock_data.empty:
-                    # Store in session
                     st.session_state.stock_data = stock_data
                     st.session_state.selected_period = selected_period
                     st.session_state.data_source = data_source
                     st.session_state.step = 3
-                    
-                    latest_price = float(stock_data['Close'].iloc[-1])  # ✅ FIXED
-                    st.success(f"✅ Loaded {len(stock_data)} days of data ending at ${latest_price:.2f}")
-                    st.info(f"📡 **Source:** {data_source}")
+                    st.session_state.forecast_company = company_name
+                    st.session_state.forecast_ticker = selected_stock
+                    st.success(f"✅ Loaded {len(stock_data)} days of data successfully.")
                     st.rerun()
                 else:
-                    st.error("❌ Failed to fetch dataset. Please try again or choose another stock.")
-        
-        # Back button
-        if st.button("⬅️ Change Stock", key="back_to_selection"):
+                    st.error("❌ Failed to fetch data. Please check the ticker or try again.")
+
+        if st.button("⬅️ Change Stock"):
+            for key in ["selected_stock", "selected_company", "valid_ticker", "valid_company"]:
+                if key in st.session_state:
+                    del st.session_state[key]
             st.session_state.step = 1
-            st.session_state.selected_stock = None
             st.rerun()
-    
-    # STEP 3: Data Analysis & Forecasting
+
+    # ======================
+    # STEP 3: PREVIEW & FORECAST
+    # ======================
     elif current_step == 3:
         selected_stock = st.session_state.selected_stock
         stock_data = st.session_state.stock_data
-        selected_period = st.session_state.selected_period
+        company_name = st.session_state.get('selected_company', 'Unknown Company')
         data_source = st.session_state.get('data_source', 'Unknown')
-        
-        st.markdown(f"## 📈 Step 3: Analyze {selected_stock} Data")
+
+        st.markdown(f"## 📈 Step 3: Review {company_name} ({selected_stock}) Data")
         st.info(f"📡 **Data Source:** {data_source}")
-        
-        # Preview of dataset
-        st.subheader("📋 Cleaned Market Data (last 10 rows)")
+
+        st.subheader("📋 Last 10 Rows of Data")
         st.dataframe(stock_data.tail(10), use_container_width=True)
-        
-        # Proceed to Forecast
-        if st.button("🔮 Generate AI Forecast", type="primary", use_container_width=True, key="go_forecast_btn"):
+
+        if st.button("🔮 Proceed to AI Forecast", type="primary", use_container_width=True):
             st.session_state.forecast_data = stock_data
-            st.session_state.forecast_ticker = selected_stock
-            st.session_state.forecast_period = selected_period
-            st.session_state.forecast_company = AVAILABLE_STOCKS[selected_stock]['name']
             st.switch_page("pages/Forecast.py")
-        
-        # Restart analysis
-        if st.button("🔄 Start Over", use_container_width=True, key="restart_analysis"):
-            for key in ['step', 'selected_stock', 'stock_data', 'selected_period', 'data_source']:
+
+        if st.button("🔄 Start Over", use_container_width=True):
+            for key in ['step', 'selected_stock', 'stock_data', 'selected_period', 'data_source', 'valid_ticker', 'valid_company']:
                 if key in st.session_state:
                     del st.session_state[key]
             st.session_state.step = 1
